@@ -15,6 +15,11 @@ By default a package is listed in the first pocket that carries it: the
 same .deb published to both -updates and -security appears once.  Use
 --no-dedupe to keep every pocket's index complete.
 
+Several architectures can be built in one run (--arch amd64,i386).  Each
+architecture gets its own index and its own dedupe scope, because the
+architecture-independent _all.deb packages belong in every architecture's
+index; one Release per suite lists them all.
+
 Because Packages is rewritten, the upstream Release checksums no longer
 apply, so Release is regenerated here.  It cannot be signed with Ubuntu's
 key, so the mirror is unsigned and apt needs [trusted=yes]; the exact
@@ -76,7 +81,7 @@ def write_index(out, suite, component, arch, stanzas):
     return written
 
 
-def write_release(out, mirror, suite, components, arch, indexes, retries):
+def write_release(out, mirror, suite, components, arches, indexes, retries):
     """Regenerate Release with checksums for the indexes we just wrote."""
     with fetch(f"{mirror}dists/{suite}/Release", retries) as response:
         upstream = response.read().decode("utf-8", "replace")
@@ -84,7 +89,7 @@ def write_release(out, mirror, suite, components, arch, indexes, retries):
     lines = [line for line in upstream.splitlines()
              if line.startswith(RELEASE_FIELDS) and ":" in line
              and line.split(":", 1)[0] in RELEASE_FIELDS]
-    lines.append(f"Architectures: {arch}")
+    lines.append(f"Architectures: {' '.join(arches)}")
     lines.append(f"Components: {' '.join(components)}")
 
     for field, algorithm in (("MD5Sum", hashlib.md5), ("SHA256", hashlib.sha256)):
@@ -109,7 +114,8 @@ def main():
     parser.add_argument("--components", default="main",
                         help="comma-separated (default: %(default)s)")
     parser.add_argument("--arch", default="amd64",
-                        help="architecture (default: %(default)s)")
+                        help="comma-separated architectures, e.g. amd64,i386 "
+                             "(default: %(default)s)")
     parser.add_argument("--pockets", default="release,updates,security,backports",
                         help="comma-separated (default: %(default)s)")
     parser.add_argument("-o", "--out", default="./ubuntu",
@@ -125,46 +131,52 @@ def main():
     mirror = args.mirror if args.mirror.endswith("/") else args.mirror + "/"
     components = [c.strip() for c in args.components.split(",") if c.strip()]
     pockets = [p.strip() for p in args.pockets.split(",") if p.strip()]
+    arches = [a.strip() for a in args.arch.split(",") if a.strip()]
     for pocket in pockets:
         if pocket not in POCKET_SUFFIX:
             sys.exit(f"error: unknown pocket {pocket!r}; choose from "
                      f"{', '.join(POCKET_SUFFIX)}")
     out = os.path.abspath(args.out)
 
-    log(f"{args.suite} {args.arch}, components: {', '.join(components)}")
+    log(f"{args.suite} {' '.join(arches)}, components: "
+        f"{', '.join(components)}")
     log(f"mirror directory: {out}\n")
-    log(f"{'pocket/component':<34}{'listed':>10}{'dropped':>10}")
-    log("-" * 54)
+    log(f"{'pocket/component/arch':<44}{'listed':>10}{'dropped':>10}")
+    log("-" * 64)
 
-    seen = set()
+    # dedupe is per architecture: it collapses one .deb listed across
+    # pockets, never the _all.deb packages shared between architectures
+    seen = {arch: set() for arch in arches}
     kept_total = dropped_total = 0
     for pocket in pockets:
         suite = args.suite + POCKET_SUFFIX[pocket]
         indexes = []
         for component in components:
-            index = packages_index(mirror, suite, component, args.arch,
-                                   args.retries)
-            if index is None:
-                log(f"{suite + '/' + component:<34}{'-':>10}{'no index':>10}")
-                continue
-            kept, dropped = [], 0
-            for stanza, path, size in iter_stanzas(index):
-                if path in seen or not have_file(out, path, size):
-                    dropped += 1
+            for arch in arches:
+                label = f"{suite}/{component}/{arch}"
+                index = packages_index(mirror, suite, component, arch,
+                                       args.retries)
+                if index is None:
+                    log(f"{label:<44}{'-':>10}{'no index':>10}")
                     continue
-                if not args.no_dedupe:
-                    seen.add(path)
-                kept.append(stanza)
-            indexes.extend(write_index(out, suite, component, args.arch, kept))
-            kept_total += len(kept)
-            dropped_total += dropped
-            log(f"{suite + '/' + component:<34}{len(kept):>10}{dropped:>10}")
+                kept, dropped = [], 0
+                for stanza, path, size in iter_stanzas(index):
+                    if path in seen[arch] or not have_file(out, path, size):
+                        dropped += 1
+                        continue
+                    if not args.no_dedupe:
+                        seen[arch].add(path)
+                    kept.append(stanza)
+                indexes.extend(write_index(out, suite, component, arch, kept))
+                kept_total += len(kept)
+                dropped_total += dropped
+                log(f"{label:<44}{len(kept):>10}{dropped:>10}")
         if indexes:
-            write_release(out, mirror, suite, components, args.arch, indexes,
+            write_release(out, mirror, suite, components, arches, indexes,
                           args.retries)
 
-    log("-" * 54)
-    log(f"{'TOTAL':<34}{kept_total:>10}{dropped_total:>10}")
+    log("-" * 64)
+    log(f"{'TOTAL':<44}{kept_total:>10}{dropped_total:>10}")
     if not kept_total:
         log("\nnothing listed - download the packages first, into this same "
             "directory")

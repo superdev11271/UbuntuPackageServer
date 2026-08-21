@@ -6,6 +6,9 @@ Example (Ubuntu 22.04 amd64, everything except kernels):
     python ubuntu_release_download.py -o E:\\mirror ^
         --components main,restricted,universe,multiverse --exclude "^linux-"
 
+Several architectures can be fetched in one run (--arch amd64,i386); a
+package shared between them is downloaded once.
+
 The file list comes from dists/<suite>/<component>/binary-<arch>/Packages.gz,
 so only the packages of that release are downloaded -- unlike crawling the
 pool, which holds every release ever published in one tree.
@@ -29,20 +32,27 @@ from ubuntu_release_size import POCKET_SUFFIX, packages_index, parse_sizes
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
-def collect(mirror, suite, components, arch, pockets, exclude, retries):
-    """Return {pool path: expected size} for every selected package."""
+def collect(mirror, suite, components, arches, pockets, exclude, retries):
+    """Return {pool path: expected size} for every selected package.
+
+    Keying by pool path deduplicates naturally: an architecture-independent
+    _all.deb listed under both amd64 and i386 is one file on disk, so it is
+    downloaded once.
+    """
     selected = {}
     for pocket in pockets:
         release = suite + POCKET_SUFFIX[pocket]
         for component in components:
-            index = packages_index(mirror, release, component, arch, retries)
-            if index is None:
-                log(f"  ! no index for {release}/{component}")
-                continue
-            for path, size in parse_sizes(index).items():
-                if exclude and exclude.search(path.rsplit("/", 1)[1]):
+            for arch in arches:
+                index = packages_index(mirror, release, component, arch,
+                                       retries)
+                if index is None:
+                    log(f"  ! no index for {release}/{component}/{arch}")
                     continue
-                selected[path] = size
+                for path, size in parse_sizes(index).items():
+                    if exclude and exclude.search(path.rsplit("/", 1)[1]):
+                        continue
+                    selected[path] = size
     return selected
 
 
@@ -74,7 +84,8 @@ def main():
                         help="comma-separated, e.g. main,universe "
                              "(default: %(default)s)")
     parser.add_argument("--arch", default="amd64",
-                        help="architecture (default: %(default)s)")
+                        help="comma-separated architectures, e.g. amd64,i386 "
+                             "(default: %(default)s)")
     parser.add_argument("--pockets", default="release,updates,security,backports",
                         help="comma-separated (default: %(default)s)")
     parser.add_argument("--exclude", metavar="REGEX",
@@ -93,14 +104,16 @@ def main():
     mirror = args.mirror if args.mirror.endswith("/") else args.mirror + "/"
     components = [c.strip() for c in args.components.split(",") if c.strip()]
     pockets = [p.strip() for p in args.pockets.split(",") if p.strip()]
+    arches = [a.strip() for a in args.arch.split(",") if a.strip()]
     for pocket in pockets:
         if pocket not in POCKET_SUFFIX:
             sys.exit(f"error: unknown pocket {pocket!r}; choose from "
                      f"{', '.join(POCKET_SUFFIX)}")
     exclude = re.compile(args.exclude) if args.exclude else None
 
-    log(f"{args.suite} {args.arch}, components: {', '.join(components)}")
-    packages = collect(mirror, args.suite, components, args.arch, pockets,
+    log(f"{args.suite} {' '.join(arches)}, components: "
+        f"{', '.join(components)}")
+    packages = collect(mirror, args.suite, components, arches, pockets,
                        exclude, args.retries)
     total = sum(packages.values())
     log(f"{len(packages)} packages, {human(total)} total")
