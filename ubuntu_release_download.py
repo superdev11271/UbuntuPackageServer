@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download an Ubuntu release's packages, using the release index as the list.
 
-Example (Ubuntu 22.04 amd64, everything except kernels):
+Example (Ubuntu 24.04 amd64, everything except kernels):
 
     python ubuntu_release_download.py -o E:\\mirror ^
         --components main,restricted,universe,multiverse --exclude "^linux-"
@@ -67,8 +67,8 @@ def main():
     parser.add_argument("--mirror",
                         default="http://us.archive.ubuntu.com/ubuntu/",
                         help="archive root (default: %(default)s)")
-    parser.add_argument("--suite", default="jammy",
-                        help="release codename; 22.04 is jammy (default: "
+    parser.add_argument("--suite", default="noble",
+                        help="release codename; 24.04 is noble (default: "
                              "%(default)s)")
     parser.add_argument("--components", default="main",
                         help="comma-separated, e.g. main,universe "

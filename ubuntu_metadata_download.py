@@ -103,8 +103,8 @@ def main():
     parser.add_argument("--mirror",
                         default="http://us.archive.ubuntu.com/ubuntu/",
                         help="archive root (default: %(default)s)")
-    parser.add_argument("--suite", default="jammy",
-                        help="release codename; 22.04 is jammy (default: "
+    parser.add_argument("--suite", default="noble",
+                        help="release codename; 24.04 is noble (default: "
                              "%(default)s)")
     parser.add_argument("--components", default="main",
                         help="comma-separated (default: %(default)s)")

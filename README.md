@@ -9,8 +9,8 @@ except `ubuntu_mirror_server_fastapi.py` which needs `fastapi` and `uvicorn`.
 
 ## Quick start
 
-Mirror Ubuntu 22.04 amd64, all components, without kernel packages
-(~148 GB, ~76k packages):
+Ubuntu 24.04's codename is `noble`, and it is the default everywhere.
+`--suite jammy` gives you 22.04, and any release still in the archive works.
 
 ```
 python ubuntu_release_size.py     --components main,restricted,universe,multiverse --exclude "^linux-"
@@ -25,8 +25,8 @@ metadata step filters against the packages the download step put on disk.
 Then on the client:
 
 ```
-deb [trusted=yes] http://<server-ip>:8080/ jammy main restricted universe multiverse
-deb [trusted=yes] http://<server-ip>:8080/ jammy-updates main restricted universe multiverse
+deb [trusted=yes] http://<server-ip>:8080/ noble main restricted universe multiverse
+deb [trusted=yes] http://<server-ip>:8080/ noble-updates main restricted universe multiverse
 ```
 
 The exact lines are printed when the server starts.
@@ -64,7 +64,7 @@ python ubuntu_release_size.py --components main,restricted,universe,multiverse -
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--mirror` | `http://us.archive.ubuntu.com/ubuntu/` | Archive root |
-| `--suite` | `jammy` | Release codename; 22.04 is jammy |
+| `--suite` | `noble` | Release codename; 24.04 is noble |
 | `--components` | `main` | Comma-separated |
 | `--arch` | `amd64` | Architecture |
 | `--pockets` | `release,updates,security,backports` | Comma-separated |
@@ -75,25 +75,25 @@ Per-pocket rows do not sum to the total: the same `.deb` is published to
 several pockets, so sizes are deduplicated by pool path. The total is what
 you would actually download.
 
-### Measured, Ubuntu 22.04 amd64
+### Measured, Ubuntu 24.04 amd64
 
 All four pockets, deduplicated:
 
 | Selection | Packages | Size |
 | --- | ---: | ---: |
-| main only | 27,209 | 235.1 GB |
-| main only, excluding `^linux-` | 9,373 | 18.4 GB |
-| all four components, excluding `^linux-` | 76,216 | 147.6 GB |
-| kernel packages excluded from the above | 55,692 | 812.4 GB |
+| main only | 12,673 | 74.3 GB |
+| main only, excluding `^linux-` | 8,880 | 11.9 GB |
+| all four components, excluding `^linux-` | 84,100 | 197.0 GB |
+| kernel packages excluded from the above | 13,157 | 205.0 GB |
 
-Kernels are ~85% of the archive by size, because every kernel ABI bump since
-2022 stays published as a distinct package name. That 812.4 GB is main
-216.6 GB, restricted 589.8 GB, universe 4.4 GB, multiverse 1.6 GB.
+Kernels are just over half the archive by size: every kernel ABI bump stays
+published as distinct package names. That 205.0 GB is main 62.3 GB,
+restricted 141.1 GB, universe 1.5 GB, multiverse ~0.
 
 `^linux-` also drops `linux-firmware`, `linux-libc-dev` and the
 `linux-image-generic` meta packages, which are not ABI churn and are needed
-on real hardware. To drop only the ABI-versioned builds — 148.4 GB, just
-0.8 GB more:
+on real hardware. To drop only the ABI-versioned builds — 198.6 GB, just
+1.6 GB and ten packages more:
 
 ```
 python ubuntu_release_size.py --components main,restricted,universe,multiverse --exclude "^linux-.*\d+\.\d+\.\d+-\d+"

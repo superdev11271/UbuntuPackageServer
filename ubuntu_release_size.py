@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Total download size of an Ubuntu release's packages, per pocket.
 
-Example (Ubuntu 22.04 "jammy", main, amd64):
+Example (Ubuntu 24.04 "noble", main, amd64):
 
     python ubuntu_release_size.py
 
@@ -63,8 +63,8 @@ def main():
     parser.add_argument("--mirror",
                         default="http://us.archive.ubuntu.com/ubuntu/",
                         help="archive root (default: %(default)s)")
-    parser.add_argument("--suite", default="jammy",
-                        help="release codename; 22.04 is jammy (default: "
+    parser.add_argument("--suite", default="noble",
+                        help="release codename; 24.04 is noble (default: "
                              "%(default)s)")
     parser.add_argument("--components", default="main",
                         help="comma-separated, e.g. main,universe "
